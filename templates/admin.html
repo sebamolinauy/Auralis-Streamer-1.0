@@ -1,0 +1,130 @@
+{% extends "base.html" %}
+{% block title %}Usuarios — PDP Auralis{% endblock %}
+
+{% block content %}
+<div class="row g-3">
+
+  <!-- Crear usuario -->
+  <div class="col-lg-4">
+    <div class="card">
+      <div class="card-header">Nuevo usuario</div>
+      <div class="card-body">
+        <form method="POST">
+          <input type="hidden" name="action" value="create">
+          <div class="mb-3">
+            <label class="form-label small text-muted">Usuario</label>
+            <input type="text" name="username" class="form-control form-control-sm" required>
+          </div>
+          <div class="mb-3">
+            <label class="form-label small text-muted">Contraseña</label>
+            <input type="password" name="password" class="form-control form-control-sm"
+                   minlength="6" required>
+          </div>
+          <div class="mb-4">
+            <label class="form-label small text-muted">Rol</label>
+            <select name="role" class="form-select form-select-sm">
+              <option value="viewer">Viewer</option>
+              <option value="admin">Admin</option>
+            </select>
+          </div>
+          <button type="submit" class="btn btn-primary btn-sm w-100">Crear usuario</button>
+        </form>
+      </div>
+    </div>
+  </div>
+
+  <!-- Lista de usuarios -->
+  <div class="col-lg-8">
+    <div class="card">
+      <div class="card-header">Usuarios registrados ({{ users|length }})</div>
+      <div class="card-body p-0">
+        <div class="table-responsive">
+          <table class="table table-sm mb-0">
+            <thead>
+              <tr>
+                <th>#</th><th>Usuario</th><th>Rol</th>
+                <th>Creado</th><th>Último login</th><th></th>
+              </tr>
+            </thead>
+            <tbody>
+              {% for u in users %}
+              <tr>
+                <td class="text-muted">{{ u.id }}</td>
+                <td class="fw-semibold">{{ u.username }}</td>
+                <td>
+                  <span class="badge {{ 'badge-admin' if u.role=='admin' else 'badge-viewer' }}">
+                    {{ u.role }}
+                  </span>
+                </td>
+                <td class="text-muted small">{{ u.created_at or '—' }}</td>
+                <td class="text-muted small">{{ u.last_login or 'Nunca' }}</td>
+                <td>
+                  <div class="d-flex gap-1">
+                    <!-- Cambiar contraseña -->
+                    <button class="btn btn-sm btn-outline-secondary"
+                            data-bs-toggle="modal"
+                            data-bs-target="#modalPwd"
+                            data-username="{{ u.username }}"
+                            onclick="setPwdUser(this)">
+                      🔑
+                    </button>
+                    <!-- Eliminar -->
+                    {% if u.username != user %}
+                    <form method="POST" onsubmit="return confirm('¿Eliminar usuario {{ u.username }}?')">
+                      <input type="hidden" name="action"  value="delete">
+                      <input type="hidden" name="user_id" value="{{ u.id }}">
+                      <button type="submit" class="btn btn-sm btn-outline-danger">✕</button>
+                    </form>
+                    {% endif %}
+                  </div>
+                </td>
+              </tr>
+              {% else %}
+              <tr><td colspan="6" class="text-center text-muted py-3">Sin usuarios</td></tr>
+              {% endfor %}
+            </tbody>
+          </table>
+        </div>
+      </div>
+    </div>
+  </div>
+</div>
+
+<!-- Modal cambio de contraseña -->
+<div class="modal fade" id="modalPwd" tabindex="-1">
+  <div class="modal-dialog modal-sm">
+    <div class="modal-content" style="background:#161b22;border:1px solid #30363d">
+      <div class="modal-header border-secondary">
+        <h6 class="modal-title">Cambiar contraseña</h6>
+        <button type="button" class="btn-close btn-close-white" data-bs-dismiss="modal"></button>
+      </div>
+      <form method="POST">
+        <input type="hidden" name="action" value="change_password">
+        <input type="hidden" name="target_username" id="pwdUsername">
+        <div class="modal-body">
+          <p class="text-muted small mb-3">Usuario: <strong id="pwdUsernameDisplay"></strong></p>
+          <div class="mb-3">
+            <label class="form-label small text-muted">Nueva contraseña</label>
+            <input type="password" name="new_password" class="form-control form-control-sm"
+                   minlength="6" required>
+          </div>
+        </div>
+        <div class="modal-footer border-secondary">
+          <button type="button" class="btn btn-sm btn-secondary" data-bs-dismiss="modal">Cancelar</button>
+          <button type="submit" class="btn btn-sm btn-primary">Guardar</button>
+        </div>
+      </form>
+    </div>
+  </div>
+</div>
+{% endblock %}
+
+{% block scripts %}
+<script>
+function setPwdUser(btn) {
+  const u = btn.getAttribute('data-username');
+  document.getElementById('pwdUsername').value        = u;
+  document.getElementById('pwdUsernameDisplay').textContent = u;
+}
+</script>
+{% endblock %}

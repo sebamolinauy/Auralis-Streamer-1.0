@@ -1,0 +1,5 @@
+flask>=3.0.0
+werkzeug>=3.0.0
+sounddevice
+numpy
+# Python 3.13+: also run -> pip install audioop-lts

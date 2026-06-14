@@ -1,0 +1,25 @@
+# Base de datos (contiene contraseñas hasheadas)
+*.db
+*.db-shm
+*.db-wal
+
+# Grabaciones WAV
+*.wav
+
+# Python
+__pycache__/
+*.py[cod]
+*.pyo
+.venv/
+venv/
+env/
+
+# IDE / Claude
+.claude/
+
+# Notas internas
+promp estetica.txt
+
+# Windows
+Thumbs.db
+desktop.ini

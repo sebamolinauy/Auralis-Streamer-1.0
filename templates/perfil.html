@@ -1,0 +1,32 @@
+{% extends "base.html" %}
+{% block title %}Perfil — PDP Auralis{% endblock %}
+
+{% block content %}
+<div class="row justify-content-center">
+  <div class="col-md-5 col-lg-4">
+    <div class="card">
+      <div class="card-header">Cambiar contraseña</div>
+      <div class="card-body">
+        <p class="text-muted small mb-4">Usuario: <strong>{{ user }}</strong></p>
+        <form method="POST">
+          <div class="mb-3">
+            <label class="form-label small text-muted">Contraseña actual</label>
+            <input type="password" name="current_password" class="form-control form-control-sm" required>
+          </div>
+          <div class="mb-3">
+            <label class="form-label small text-muted">Nueva contraseña</label>
+            <input type="password" name="new_password" class="form-control form-control-sm"
+                   minlength="6" required>
+          </div>
+          <div class="mb-4">
+            <label class="form-label small text-muted">Confirmar nueva contraseña</label>
+            <input type="password" name="confirm_password" class="form-control form-control-sm"
+                   minlength="6" required>
+          </div>
+          <button type="submit" class="btn btn-primary btn-sm w-100">Actualizar contraseña</button>
+        </form>
+      </div>
+    </div>
+  </div>
+</div>
+{% endblock %}

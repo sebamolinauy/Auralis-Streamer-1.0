@@ -1,0 +1,265 @@
+{% extends "base.html" %}
+{% block title %}Dashboard — PDP Auralis{% endblock %}
+
+{% block content %}
+<!-- ── Fila superior: estado + config [+ sesiones solo admin] ── -->
+<div class="row g-3 mb-3">
+
+  <!-- Tarjeta estado Barix -->
+  <div class="col-lg-{{ '4' if role == 'admin' else '6' }}">
+    <div class="card h-100">
+      <div class="card-header">Estado Barix</div>
+      <div class="card-body">
+        <div class="d-flex align-items-center mb-3">
+          <span class="status-dot dot-off" id="statusDot"></span>
+          <span id="statusText" class="fw-bold fs-5">DESCONECTADO</span>
+        </div>
+
+        <dl class="row mb-0 small" id="statusDetails" style="display:none!important">
+          <dt class="col-5 text-muted">IP Barix</dt>
+          <dd class="col-7 mb-1" id="remoteIp">—</dd>
+          <dt class="col-5 text-muted">Puerto</dt>
+          <dd class="col-7 mb-1" id="remotePort">—</dd>
+          <dt class="col-5 text-muted">Conectado hace</dt>
+          <dd class="col-7 mb-1" id="elapsed">—</dd>
+          <dt class="col-5 text-muted">Datos</dt>
+          <dd class="col-7 mb-0" id="bytesRx">—</dd>
+        </dl>
+
+        <div id="recBadge" class="mt-2" style="display:none">
+          <span class="status-dot dot-rec"></span>
+          <span class="text-danger small fw-semibold">GRABANDO</span>
+          <span class="text-muted small ms-1" id="wavFile"></span>
+        </div>
+      </div>
+
+      {% if role == 'admin' %}
+      <div class="card-footer bg-transparent border-top pt-2 pb-3 px-3">
+        <div class="d-flex gap-2 flex-wrap">
+          <button id="btnRec" class="btn btn-sm btn-success" onclick="toggleRecording()" disabled>
+            Iniciar grabación
+          </button>
+          <button id="btnDisc" class="btn btn-sm btn-danger" onclick="forceDisconnect()" disabled>
+            Desconectar
+          </button>
+        </div>
+      </div>
+      {% endif %}
+    </div>
+  </div>
+
+  <!-- Tarjeta configuración -->
+  <div class="col-lg-{{ '3' if role == 'admin' else '6' }}">
+    <div class="card h-100">
+      <div class="card-header">Configuración</div>
+      <div class="card-body small">
+        <dl class="row mb-0">
+          <dt class="col-6 text-muted">Escuchando en</dt>
+          <dd class="col-6">0.0.0.0:{{ barix_port }}</dd>
+          <dt class="col-6 text-muted">IP Barix</dt>
+          <dd class="col-6">{{ barix_ip }}</dd>
+          <dt class="col-6 text-muted">Formato</dt>
+          <dd class="col-6">G.711 A-law<br>8 kHz mono</dd>
+          <dt class="col-6 text-muted">Rol</dt>
+          <dd class="col-6">
+            <span class="badge {{ 'badge-admin' if role == 'admin' else 'badge-viewer' }}">{{ role }}</span>
+          </dd>
+        </dl>
+      </div>
+    </div>
+  </div>
+
+  <!-- Sesiones recientes — solo admin -->
+  {% if role == 'admin' %}
+  <div class="col-lg-5">
+    <div class="card h-100">
+      <div class="card-header d-flex justify-content-between align-items-center">
+        Últimas sesiones Barix
+        <span class="text-muted" id="lastUpdate" style="font-size:.72rem;text-transform:none;letter-spacing:0"></span>
+      </div>
+      <div class="card-body p-0">
+        <div class="table-responsive">
+          <table class="table table-sm mb-0">
+            <thead><tr><th>IP</th><th>Conexión</th><th>Duración</th><th>Datos</th></tr></thead>
+            <tbody id="barixTable">
+              <tr><td colspan="4" class="text-muted text-center py-3">Cargando…</td></tr>
+            </tbody>
+          </table>
+        </div>
+      </div>
+    </div>
+  </div>
+  {% endif %}
+</div>
+
+<!-- Eventos de acceso — solo admin -->
+{% if role == 'admin' %}
+<div class="row g-3">
+  <div class="col-12">
+    <div class="card">
+      <div class="card-header">Eventos de acceso</div>
+      <div class="card-body p-0">
+        <div class="table-responsive">
+          <table class="table table-sm mb-0">
+            <thead><tr><th>Hora</th><th>Usuario</th><th>IP</th><th>Resultado</th></tr></thead>
+            <tbody id="loginTable">
+              <tr><td colspan="4" class="text-muted text-center py-3">Cargando…</td></tr>
+            </tbody>
+          </table>
+        </div>
+      </div>
+    </div>
+  </div>
+</div>
+{% endif %}
+{% endblock %}
+
+{% block scripts %}
+<script>
+const IS_ADMIN = {{ (role == 'admin') | tojson }};
+
+// ── Utilidades ────────────────────────────────────────────────────────────────
+function fmtBytes(b) {
+  if (b == null) return '—';
+  if (b < 1024)    return b + ' B';
+  if (b < 1048576) return (b/1024).toFixed(1) + ' KB';
+  return (b/1048576).toFixed(2) + ' MB';
+}
+
+function fmtElapsed(isoStr) {
+  if (!isoStr) return '—';
+  const secs = Math.floor((Date.now() - new Date(isoStr)) / 1000);
+  const h = String(Math.floor(secs / 3600)).padStart(2,'0');
+  const m = String(Math.floor((secs % 3600) / 60)).padStart(2,'0');
+  const s = String(secs % 60).padStart(2,'0');
+  return `${h}:${m}:${s}`;
+}
+
+function fmtDuration(start, end) {
+  if (!start) return '—';
+  const secs = Math.floor(((end ? new Date(end) : new Date()) - new Date(start)) / 1000);
+  const h = Math.floor(secs / 3600);
+  const m = Math.floor((secs % 3600) / 60);
+  const s = secs % 60;
+  if (h) return `${h}h ${m}m`;
+  if (m) return `${m}m ${s}s`;
+  return `${s}s`;
+}
+
+// ── Estado Barix ──────────────────────────────────────────────────────────────
+async function fetchStatus() {
+  try {
+    const d = await fetch('/api/status').then(r => r.json());
+    updateStatusCard(d);
+  } catch(e) {}
+}
+
+function updateStatusCard(d) {
+  const dot  = document.getElementById('statusDot');
+  const txt  = document.getElementById('statusText');
+  const det  = document.getElementById('statusDetails');
+  const rec  = document.getElementById('recBadge');
+  const btnR = document.getElementById('btnRec');
+  const btnD = document.getElementById('btnDisc');
+
+  if (d.connected) {
+    dot.className = 'status-dot dot-on';
+    txt.textContent = 'CONECTADO';
+    det.style.display = '';
+    document.getElementById('remoteIp').textContent   = d.remote_ip   || '—';
+    document.getElementById('remotePort').textContent = d.remote_port || '—';
+    document.getElementById('elapsed').textContent    = fmtElapsed(d.connected_at);
+    document.getElementById('bytesRx').textContent    = fmtBytes(d.bytes_received);
+
+    if (d.recording) {
+      rec.style.display = '';
+      document.getElementById('wavFile').textContent = d.wav_file ? d.wav_file.split(/[/\\]/).pop() : '';
+      if (btnR) { btnR.textContent = 'Detener grabación'; btnR.className = 'btn btn-sm btn-danger'; }
+    } else {
+      rec.style.display = 'none';
+      if (btnR) { btnR.textContent = 'Iniciar grabación'; btnR.className = 'btn btn-sm btn-success'; }
+    }
+    if (btnR) btnR.disabled = false;
+    if (btnD) btnD.disabled = false;
+  } else {
+    dot.className = 'status-dot dot-off';
+    txt.textContent = 'DESCONECTADO';
+    det.style.display = 'none';
+    rec.style.display = 'none';
+    if (btnR) { btnR.disabled = true; btnR.textContent = 'Iniciar grabación'; btnR.className = 'btn btn-sm btn-success'; }
+    if (btnD) btnD.disabled = true;
+  }
+}
+
+// ── Logs (solo admin) ─────────────────────────────────────────────────────────
+async function fetchLogs() {
+  try {
+    const d = await fetch('/api/logs').then(r => r.json());
+    renderBarixTable(d.barix_sessions);
+    renderLoginTable(d.login_events);
+    const el = document.getElementById('lastUpdate');
+    if (el) el.textContent = 'Actualizado ' + new Date().toLocaleTimeString('es');
+  } catch(e) {}
+}
+
+function renderBarixTable(sessions) {
+  const tbody = document.getElementById('barixTable');
+  if (!tbody) return;
+  if (!sessions?.length) {
+    tbody.innerHTML = '<tr><td colspan="4" class="text-muted text-center py-3">Sin sesiones registradas</td></tr>';
+    return;
+  }
+  tbody.innerHTML = sessions.map(s => `
+    <tr>
+      <td>${s.remote_ip || '—'}</td>
+      <td class="text-muted small">${(s.connected_at||'').replace('T',' ')}</td>
+      <td>${fmtDuration(s.connected_at, s.disconnected_at)}</td>
+      <td>${fmtBytes(s.bytes_received)}</td>
+    </tr>`).join('');
+}
+
+function renderLoginTable(events) {
+  const tbody = document.getElementById('loginTable');
+  if (!tbody) return;
+  if (!events?.length) {
+    tbody.innerHTML = '<tr><td colspan="4" class="text-muted text-center py-3">Sin eventos</td></tr>';
+    return;
+  }
+  tbody.innerHTML = events.map(e => `
+    <tr>
+      <td class="text-muted small">${(e.timestamp||'').replace('T',' ')}</td>
+      <td>${e.username || '—'}</td>
+      <td>${e.ip_address || '—'}</td>
+      <td>${e.success
+        ? '<span class="badge bg-success bg-opacity-75">OK</span>'
+        : '<span class="badge bg-danger bg-opacity-75">Fallido</span>'}</td>
+    </tr>`).join('');
+}
+
+// ── Acciones (solo admin) ─────────────────────────────────────────────────────
+async function toggleRecording() {
+  try {
+    const r = await fetch('/api/recording', { method: 'POST' });
+    if (r.ok) await fetchStatus();
+    else { const d = await r.json(); alert(d.error || 'Error'); }
+  } catch(e) {}
+}
+
+async function forceDisconnect() {
+  if (!confirm('¿Desconectar el Barix?')) return;
+  try {
+    await fetch('/api/disconnect', { method: 'POST' });
+    setTimeout(fetchStatus, 500);
+  } catch(e) {}
+}
+
+// ── Arranque ──────────────────────────────────────────────────────────────────
+fetchStatus();
+setInterval(fetchStatus, 2000);
+
+if (IS_ADMIN) {
+  fetchLogs();
+  setInterval(fetchLogs, 5000);
+}
+</script>
+{% endblock %}
