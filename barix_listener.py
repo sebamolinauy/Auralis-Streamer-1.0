@@ -3,6 +3,7 @@ Listener TCP para Barix Annuncicom 60 — G.711 A-law 8 kHz mono.
 Corre en un thread de fondo; el estado se comparte con Flask via BarixState.
 """
 
+import queue as _queue
 import socket
 import threading
 import wave
@@ -39,6 +40,9 @@ class BarixState:
         self.wav_file     = None
         self.session_id   = None
         self.muted        = False
+
+        self._clients_lock  = threading.Lock()
+        self._audio_clients: list[_queue.Queue] = []
 
     # ── Escrituras ─────────────────────────────────────
 
@@ -96,6 +100,27 @@ class BarixState:
                 except Exception:
                     pass
 
+    # ── Clientes de stream web ─────────────────────────
+
+    def register_audio_client(self, q: _queue.Queue):
+        with self._clients_lock:
+            self._audio_clients.append(q)
+
+    def unregister_audio_client(self, q: _queue.Queue):
+        with self._clients_lock:
+            try:
+                self._audio_clients.remove(q)
+            except ValueError:
+                pass
+
+    def broadcast_audio(self, pcm: bytes):
+        with self._clients_lock:
+            for q in self._audio_clients:
+                try:
+                    q.put_nowait(pcm)
+                except _queue.Full:
+                    pass  # cliente lento: se descarta el chunk
+
     # ── Lecturas ───────────────────────────────────────
 
     def get_recording(self) -> bool:
@@ -146,7 +171,9 @@ def _handle_connection(conn: socket.socket, addr: tuple, state: BarixState, conf
 
             state.add_bytes(len(data))
             pcm = audioop.alaw2lin(data, SAMPLE_WIDTH)
-            stream_out.write(b'\x00' * len(pcm) if state.get_muted() else pcm)
+            out_pcm = b'\x00' * len(pcm) if state.get_muted() else pcm
+            stream_out.write(out_pcm)
+            state.broadcast_audio(out_pcm)
 
             should_record = state.get_recording()
 

@@ -10,10 +10,12 @@ Uso:
   python server.py
 """
 
+import queue
 import threading
 from functools import wraps
 
 from flask import Flask, flash, jsonify, redirect, render_template, request, session, url_for
+from flask_sock import Sock
 
 import barix_listener
 import database as db
@@ -34,6 +36,7 @@ SECRET_KEY = "cambia-esta-clave-en-produccion-usa-secrets.token_hex"
 
 app = Flask(__name__, static_folder="templates/assets", static_url_path="/assets")
 app.secret_key = SECRET_KEY
+sock = Sock(app)
 
 barix_state = barix_listener.BarixState()
 
@@ -143,6 +146,26 @@ def api_toggle_recording():
 def api_toggle_mute():
     new_state = barix_state.toggle_mute()
     return jsonify({"muted": new_state})
+
+
+@sock.route("/ws/audio")
+def ws_audio(ws):
+    if "user" not in session:
+        ws.close()
+        return
+    q = queue.Queue(maxsize=8)   # ~160 ms de buffer máximo antes de descartar
+    barix_state.register_audio_client(q)
+    try:
+        while True:
+            try:
+                chunk = q.get(timeout=1.0)
+                ws.send(chunk)
+            except queue.Empty:
+                ws.send(b"\x00" * 320)   # silencio de 20 ms para mantener la conexión
+    except Exception:
+        pass
+    finally:
+        barix_state.unregister_audio_client(q)
 
 
 @app.route("/api/disconnect", methods=["POST"])

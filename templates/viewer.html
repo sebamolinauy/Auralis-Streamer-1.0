@@ -419,9 +419,6 @@
         elapsed.textContent = '—';
         detail.style.display = 'none';
       }
-
-      // Sincroniza estado de mute desde servidor
-      applyMuteUI(d.muted);
     }
 
     // ── Refresh manual ────────────────────────────────────
@@ -431,28 +428,115 @@
       setTimeout(() => location.reload(), 400);
     }
 
-    // ── Mute ──────────────────────────────────────────────
-    function applyMuteUI(muted) {
+    // ── Audio vía WebSocket + Web Audio API ──────────────
+    const SAMPLE_RATE = 8000;
+    let audioCtx = null;
+    let gainNode = null;
+    let nextPlayTime = 0;
+    let ws = null;
+    let muted = false;
+
+    function getAudioCtx() {
+      if (!audioCtx) {
+        audioCtx = new (window.AudioContext || window.webkitAudioContext)({ sampleRate: SAMPLE_RATE });
+        gainNode = audioCtx.createGain();
+        gainNode.connect(audioCtx.destination);
+      }
+      return audioCtx;
+    }
+
+    function scheduleChunk(pcmBytes) {
+      const ctx = getAudioCtx();
+      const samples = pcmBytes.byteLength / 2;
+      const buf = ctx.createBuffer(1, samples, SAMPLE_RATE);
+      const ch = buf.getChannelData(0);
+      const view = new Int16Array(pcmBytes);
+      for (let i = 0; i < samples; i++) ch[i] = view[i] / 32768;
+
+      const src = ctx.createBufferSource();
+      src.buffer = buf;
+      src.connect(gainNode);
+
+      const now = ctx.currentTime;
+      if (nextPlayTime < now) nextPlayTime = now + 0.04;  // 40 ms de colchón inicial
+      src.start(nextPlayTime);
+      nextPlayTime += buf.duration;
+    }
+
+    function connectWs() {
+      const proto = location.protocol === 'https:' ? 'wss' : 'ws';
+      ws = new WebSocket(`${proto}://${location.host}/ws/audio`);
+      ws.binaryType = 'arraybuffer';
+
+      ws.onopen = () => {
+        getAudioCtx().resume().catch(() => {});
+      };
+
+      ws.onmessage = (e) => {
+        if (!muted) scheduleChunk(e.data);
+      };
+
+      ws.onclose = () => {
+        // Reconectar tras 2 s si la página sigue abierta
+        setTimeout(connectWs, 2000);
+      };
+    }
+
+    // Intentar arrancar automáticamente; si el navegador lo bloquea,
+    // el primer click/teclado del usuario desbloquea el AudioContext.
+    function tryAutoplay() {
+      const ctx = getAudioCtx();
+      ctx.resume().then(() => {
+        connectWs();
+        applyMuteUI(false);
+      }).catch(() => {
+        // Bloqueado — esperar gesto del usuario
+        applyMuteUI(true);
+      });
+    }
+
+    // Desbloquear en el primer gesto si el autoplay fue bloqueado
+    function onFirstGesture() {
+      if (audioCtx && audioCtx.state === 'suspended') {
+        audioCtx.resume().then(() => {
+          applyMuteUI(false);
+        });
+      }
+      if (!ws || ws.readyState === WebSocket.CLOSED) connectWs();
+      document.removeEventListener('click', onFirstGesture);
+      document.removeEventListener('keydown', onFirstGesture);
+    }
+    document.addEventListener('click', onFirstGesture);
+    document.addEventListener('keydown', onFirstGesture);
+
+    function applyMuteUI(isMuted) {
+      muted = isMuted;
       const btn  = document.getElementById('btnMute');
       const icon = document.getElementById('muteIcon');
       const text = document.getElementById('muteText');
+      if (gainNode) gainNode.gain.value = muted ? 0 : 1;
       if (muted) {
         btn.classList.add('muted');
         icon.textContent = '🔇';
-        text.textContent = 'Silenciado';
+        text.textContent = 'Haz clic para escuchar';
       } else {
         btn.classList.remove('muted');
         icon.textContent = '🔊';
-        text.textContent = 'Audio activo';
+        text.textContent = 'Escuchando en vivo';
       }
     }
 
-    async function toggleMute() {
-      try {
-        const d = await fetch('/api/mute', { method: 'POST' }).then(r => r.json());
-        applyMuteUI(d.muted);
-      } catch (e) {}
+    function toggleMute() {
+      const ctx = getAudioCtx();
+      if (ctx.state === 'suspended') {
+        ctx.resume().then(() => applyMuteUI(false));
+        if (!ws || ws.readyState !== WebSocket.OPEN) connectWs();
+        return;
+      }
+      applyMuteUI(!muted);
     }
+
+    tryAutoplay();
 
     // ── Auto-refresh de página (cada 5 minutos) ───────────
     setTimeout(() => location.reload(), 5 * 60 * 1000);

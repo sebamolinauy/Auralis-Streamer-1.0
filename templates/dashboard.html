@@ -42,6 +42,9 @@
           <button id="btnDisc" class="btn btn-sm btn-danger" onclick="forceDisconnect()" disabled>
             Desconectar
           </button>
+          <button id="btnListen" class="btn btn-sm btn-outline-secondary" onclick="toggleListen()">
+            🔇 Escuchar
+          </button>
         </div>
       </div>
       {% endif %}
@@ -252,6 +255,71 @@ async function forceDisconnect() {
     setTimeout(fetchStatus, 500);
   } catch(e) {}
 }
+
+// ── Audio vía WebSocket + Web Audio API ──────────────────────────────────────
+const SAMPLE_RATE = 8000;
+let audioCtx = null;
+let gainNode  = null;
+let nextPlayTime = 0;
+let wsAudio   = null;
+let listening = false;
+
+function getAudioCtx() {
+  if (!audioCtx) {
+    audioCtx = new (window.AudioContext || window.webkitAudioContext)({ sampleRate: SAMPLE_RATE });
+    gainNode = audioCtx.createGain();
+    gainNode.gain.value = 0;
+    gainNode.connect(audioCtx.destination);
+  }
+  return audioCtx;
+}
+
+function scheduleChunk(pcmBytes) {
+  const ctx = getAudioCtx();
+  const samples = pcmBytes.byteLength / 2;
+  const buf = ctx.createBuffer(1, samples, SAMPLE_RATE);
+  const ch = buf.getChannelData(0);
+  const view = new Int16Array(pcmBytes);
+  for (let i = 0; i < samples; i++) ch[i] = view[i] / 32768;
+  const src = ctx.createBufferSource();
+  src.buffer = buf;
+  src.connect(gainNode);
+  const now = ctx.currentTime;
+  if (nextPlayTime < now) nextPlayTime = now + 0.04;
+  src.start(nextPlayTime);
+  nextPlayTime += buf.duration;
+}
+
+function connectWsAudio() {
+  if (wsAudio && wsAudio.readyState === WebSocket.OPEN) return;
+  const proto = location.protocol === 'https:' ? 'wss' : 'ws';
+  wsAudio = new WebSocket(`${proto}://${location.host}/ws/audio`);
+  wsAudio.binaryType = 'arraybuffer';
+  wsAudio.onmessage = (e) => scheduleChunk(e.data);
+  wsAudio.onclose = () => { if (listening) setTimeout(connectWsAudio, 2000); };
+}
+
+function toggleListen() {
+  const btn = document.getElementById('btnListen');
+  if (!btn) return;
+  listening = !listening;
+  const ctx = getAudioCtx();
+  if (listening) {
+    ctx.resume();
+    connectWsAudio();
+    gainNode.gain.value = 1;
+    btn.textContent = '🔊 Silenciar';
+    btn.className = 'btn btn-sm btn-secondary';
+  } else {
+    gainNode.gain.value = 0;
+    btn.textContent = '🔇 Escuchar';
+    btn.className = 'btn btn-sm btn-outline-secondary';
+  }
+}
+
+// Pre-conectar el WS en background (sin activar audio aún)
+getAudioCtx();
+connectWsAudio();
 
 // ── Arranque ──────────────────────────────────────────────────────────────────
 fetchStatus();
