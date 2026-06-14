@@ -138,6 +138,13 @@ def api_toggle_recording():
     return jsonify({"recording": new_state})
 
 
+@app.route("/api/mute", methods=["POST"])
+@login_required
+def api_toggle_mute():
+    new_state = barix_state.toggle_mute()
+    return jsonify({"muted": new_state})
+
+
 @app.route("/api/disconnect", methods=["POST"])
 @admin_required
 def api_disconnect():

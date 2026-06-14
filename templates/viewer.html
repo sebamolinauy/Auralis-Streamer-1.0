@@ -61,6 +61,7 @@
       transition: color .15s; line-height: 1;
     }
     .btn-icon:hover { color: var(--text); }
+    @keyframes spin { to { transform: rotate(360deg); } }
     .btn-logout {
       font-size: .75rem; font-weight: 500; letter-spacing: .5px;
       color: var(--sub); text-decoration: none;
@@ -224,6 +225,24 @@
       100% { transform: translateX(100%); }
     }
 
+    /* ── Botón mute ──────────────────────────────────── */
+    .btn-mute {
+      display: flex; align-items: center; gap: .5rem;
+      background: rgba(255,255,255,.07);
+      border: 1px solid var(--glass-b);
+      border-radius: 20px;
+      padding: .4rem 1rem;
+      cursor: pointer; color: var(--text);
+      font-size: .8rem; font-weight: 500;
+      transition: background .15s, border-color .15s;
+    }
+    .btn-mute:hover { background: rgba(255,255,255,.13); }
+    .btn-mute.muted {
+      background: rgba(248,81,73,.12);
+      border-color: rgba(248,81,73,.3);
+      color: #f85149;
+    }
+
     /* ── Footer mínimo ───────────────────────────────── */
     footer {
       position: relative; z-index: 1;
@@ -283,10 +302,16 @@
         <div class="track-sub">PDP Auralis · 118.300 MHz</div>
       </div>
 
-      <!-- Indicador EN VIVO -->
-      <div class="live-badge off" id="liveBadge">
-        <span class="live-dot"></span>
-        <span id="liveText">DESCONECTADO</span>
+      <!-- Indicador EN VIVO + Refresh -->
+      <div style="display:flex;align-items:center;gap:.5rem;">
+        <div class="live-badge off" id="liveBadge">
+          <span class="live-dot"></span>
+          <span id="liveText">DESCONECTADO</span>
+        </div>
+        <button class="live-badge off" id="btnRefresh" onclick="manualRefresh()" style="cursor:pointer;border:none;gap:.45rem;">
+          <span id="refreshIcon" style="font-size:.85rem;line-height:1;">🔄</span>
+          <span>REFRESCAR</span>
+        </button>
       </div>
 
       <!-- Visualizador de barras -->
@@ -301,6 +326,12 @@
         <div class="progress-bar" id="progressBar"></div>
         <span id="elapsedBadge">—</span>
       </div>
+
+      <!-- Botón mute -->
+      <button class="btn-mute" id="btnMute" onclick="toggleMute()">
+        <span id="muteIcon">🔊</span>
+        <span id="muteText">Audio activo</span>
+      </button>
 
       <!-- Detalles de conexión (visible solo conectado) -->
       <div class="conn-detail" id="connDetail" style="display:none">
@@ -388,7 +419,43 @@
         elapsed.textContent = '—';
         detail.style.display = 'none';
       }
+
+      // Sincroniza estado de mute desde servidor
+      applyMuteUI(d.muted);
     }
+
+    // ── Refresh manual ────────────────────────────────────
+    function manualRefresh() {
+      const icon = document.getElementById('refreshIcon');
+      icon.style.animation = 'spin .6s linear infinite';
+      setTimeout(() => location.reload(), 400);
+    }
+
+    // ── Mute ──────────────────────────────────────────────
+    function applyMuteUI(muted) {
+      const btn  = document.getElementById('btnMute');
+      const icon = document.getElementById('muteIcon');
+      const text = document.getElementById('muteText');
+      if (muted) {
+        btn.classList.add('muted');
+        icon.textContent = '🔇';
+        text.textContent = 'Silenciado';
+      } else {
+        btn.classList.remove('muted');
+        icon.textContent = '🔊';
+        text.textContent = 'Audio activo';
+      }
+    }
+
+    async function toggleMute() {
+      try {
+        const d = await fetch('/api/mute', { method: 'POST' }).then(r => r.json());
+        applyMuteUI(d.muted);
+      } catch (e) {}
+    }
+
+    // ── Auto-refresh de página (cada 5 minutos) ───────────
+    setTimeout(() => location.reload(), 5 * 60 * 1000);
 
     fetchStatus();
     setInterval(fetchStatus, 2000);

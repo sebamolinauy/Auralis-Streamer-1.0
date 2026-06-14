@@ -38,6 +38,7 @@ class BarixState:
         self.recording    = False
         self.wav_file     = None
         self.session_id   = None
+        self.muted        = False
 
     # ── Escrituras ─────────────────────────────────────
 
@@ -74,6 +75,15 @@ class BarixState:
             self.recording = not self.recording
             return self.recording
 
+    def toggle_mute(self) -> bool:
+        with self._lock:
+            self.muted = not self.muted
+            return self.muted
+
+    def get_muted(self) -> bool:
+        with self._lock:
+            return self.muted
+
     def set_wav_file(self, path: str | None):
         with self._lock:
             self.wav_file = path
@@ -102,6 +112,7 @@ class BarixState:
                 "bytes_received": self.bytes_received,
                 "recording":      self.recording,
                 "wav_file":       self.wav_file,
+                "muted":          self.muted,
             }
 
 
@@ -135,7 +146,7 @@ def _handle_connection(conn: socket.socket, addr: tuple, state: BarixState, conf
 
             state.add_bytes(len(data))
             pcm = audioop.alaw2lin(data, SAMPLE_WIDTH)
-            stream_out.write(pcm)
+            stream_out.write(b'\x00' * len(pcm) if state.get_muted() else pcm)
 
             should_record = state.get_recording()
 
