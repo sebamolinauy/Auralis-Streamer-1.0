@@ -5,7 +5,7 @@ cd /d "%~dp0"
 
 echo.
 echo  ==========================================
-echo   PDP AURALIS — 118.300 MHz
+echo   PDP AURALIS  118.300 MHz
 echo   Sistema de Monitoreo Barix
 echo  ==========================================
 echo.
@@ -28,8 +28,8 @@ if errorlevel 1 (
     echo.
 )
 
-echo  Puerto TCP Barix : 8000
-echo  Panel web        : http://localhost:5000
+echo  Puerto Barix : 8000
+echo  Panel web    : http://localhost:5000
 echo.
 echo  Presiona Ctrl+C para detener el servidor.
 echo  ==========================================

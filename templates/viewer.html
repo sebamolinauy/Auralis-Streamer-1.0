@@ -309,7 +309,7 @@
           <span id="liveText">DESCONECTADO</span>
         </div>
         <button class="live-badge off" id="btnRefresh" onclick="manualRefresh()" style="cursor:pointer;border:none;gap:.45rem;">
-          <span id="refreshIcon" style="font-size:.85rem;line-height:1;">🔄</span>
+          <span id="refreshIcon" style="font-size:.85rem;line-height:1;"></span>
           <span>REFRESCAR</span>
         </button>
       </div>
@@ -329,7 +329,6 @@
 
       <!-- Botón mute -->
       <button class="btn-mute" id="btnMute" onclick="toggleMute()">
-        <span id="muteIcon">🔊</span>
         <span id="muteText">Audio activo</span>
       </button>
 
@@ -344,7 +343,7 @@
     </div>
   </main>
 
-  <footer>Barix Annuncicom 60 · G.711 A-law 8 kHz mono</footer>
+  <footer>Barix Annuncicom 60 · Aeropuerto Internacional de Punta del Este</footer>
 
   <script>
     // ── Tema ──────────────────────────────────────────────
@@ -521,7 +520,6 @@
         text.textContent = 'Haz clic para escuchar';
       } else {
         btn.classList.remove('muted');
-        icon.textContent = '🔊';
         text.textContent = 'Escuchando en vivo';
       }
     }
